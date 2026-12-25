@@ -50,7 +50,7 @@ jobs:
         id: ver
         run: |
           VER=$(grep -oP 'android:versionName="\K[^"]+' android/app/src/main/AndroidManifest.xml)
-          SHA=$(git rev-parse --short=7 upstream/main)
+          SHA=$(git rev-parse --short=7 HEAD)
           echo "version=$VER" >> "$GITHUB_OUTPUT"
           echo "tag=v$VER-zh-$SHA" >> "$GITHUB_OUTPUT"
           echo "apk=Teleport-v$VER-zh.apk" >> "$GITHUB_OUTPUT"
