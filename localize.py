@@ -190,6 +190,7 @@ def sanitize(s):
     n = re.sub(r'_+', '_', n).strip('_').lower()
     if not n: n = 'str'
     if len(n) > 60: n = n[:60]
+    if not n[0].isalpha(): n = 's_' + n  # resource names must start with a letter
     return n
 
 def find_method_calls(code, method_names):
@@ -255,22 +256,31 @@ def extract(java_files):
     return strings
 
 def xml_esc(s):
-    return s.replace('&','&amp;').replace('<','&lt;').replace('>','&gt;').replace('"','&quot;').replace("'",'&apos;')
+    # Android string resources require \' for apostrophes and \" for quotes;
+    # &apos;/&quot; are XML-decoded before aapt2 checks Android escaping.
+    s = s.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+    return s.replace('"', '\\"').replace("'", "\\'")
+
+def dedup_names(strings):
+    """Make every resource name unique in-place, so the names used by
+    strings.xml and the R.string references in patched Java stay in sync."""
+    used = set()
+    for orig in list(strings):
+        base = strings[orig]
+        name = base
+        n = 1
+        while name in used:
+            n += 1
+            name = f"{base}_{n}"
+        used.add(name)
+        strings[orig] = name
+    return strings
 
 def gen_xml(strings, trans, out):
     """Generate strings.xml from a dict of original->name."""
-    counts = {}
-    final = {}
-    for orig, name in strings.items():
-        if name in counts:
-            counts[name] += 1
-            name = f"{name}_{counts[name]}"
-        else:
-            counts[name] = 1
-        final[name] = trans.get(orig, orig)
-
     lines = ['<?xml version="1.0" encoding="utf-8"?>', '<resources>']
-    for name, text in sorted(final.items()):
+    for orig, name in sorted(strings.items(), key=lambda kv: kv[1]):
+        text = trans.get(orig, orig)
         lines.append(f'    <string name="{name}">{xml_esc(text)}</string>')
     lines.append('</resources>')
     os.makedirs(os.path.dirname(out), exist_ok=True)
@@ -374,7 +384,7 @@ def main():
         print("No Java files found", file=sys.stderr)
         sys.exit(1)
 
-    strings = extract(jfs)
+    strings = dedup_names(extract(jfs))
     print(f"Extracted {len(strings)} strings")
 
     gen_xml(strings, {}, os.path.join(VALUES_DIR, 'strings.xml'))
